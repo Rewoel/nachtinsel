@@ -420,7 +420,7 @@ function startGame(){
   if(G.started)return;G.started=true;G.t0=performance.now();ov.style.display='none';objEl.style.display='block';
   say('Du erwachst am Strand. Es ist stockdunkel – such die Taschenlampe in der Nähe!',6000);
 }
-$('go').addEventListener('click',startGame);
+$('go').addEventListener('click',()=>startGame());
 function caught(){
   G.caught++;G.inv=5;
   cam.position.x=CAMP[0]+2;cam.position.z=CAMP[1]-1;h=0;vy=0;
@@ -521,7 +521,7 @@ function audioInit(){
   try{A.ctx=new AC()}catch(_){return}
   A.master=A.ctx.createGain();A.master.gain.value=.9;A.master.connect(A.ctx.destination);
   const names=['night_ambience','ocean_waves','creepy_ambience','whisper','fire','click'];
-  Promise.all(names.map(n=>fetch('sounds/'+n+'.mp3').then(r=>r.arrayBuffer()).then(b=>new Promise((ok,no)=>A.ctx.decodeAudioData(b,ok,no))).then(d=>{A.buf[n]=d}).catch(()=>{})))
+  Promise.all(names.map(n=>fetch('sounds/'+n+'.mp3').then(r=>r.arrayBuffer()).then(b=>new Promise((ok,no)=>A.ctx.decodeAudioData(b,ok,no))).then(d=>{A.buf[n]=d}).catch(err=>console.warn('Sound konnte nicht geladen werden: sounds/'+n+'.mp3',err))))
     .then(()=>{if(!A.ctx)return;A.ready=true;
       if(A.buf.night_ambience)mkLoop('night_ambience',.4,null,Math.random()*60);
       if(A.buf.ocean_waves){A.ocean=mkLoop('ocean_waves',0,mkPanner(0),0);A.ocean.g.gain.value=0}
@@ -529,6 +529,7 @@ function audioInit(){
     });
 }
 function audioStart(){audioInit();if(A.ctx&&A.ctx.state!=='running')A.ctx.resume()}
+['pointerdown','keydown','touchend','click'].forEach(ev=>addEventListener(ev,()=>{if(G.started)audioStart()},true));
 function playClick(pos){
   if(!A.ready||!A.buf.click)return;
   const src=A.ctx.createBufferSource();src.buffer=A.buf.click;const g=A.ctx.createGain();g.gain.value=.9;
