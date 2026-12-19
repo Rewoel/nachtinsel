@@ -44,7 +44,10 @@ body.kbd #lamp{display:none!important}
 #ov p{font-size:16px;line-height:1.5;margin:10px 0}
 #ov small{color:#8fa4b2;display:block;margin-top:14px;font-size:12px;line-height:1.5}
 #ov button{margin-top:16px;font-size:18px;font-weight:700;padding:12px 28px;border-radius:10px;border:0;background:#ffd27a;color:#1a2630}
+body.cine #joy,body.cine #jump,body.cine #duck,body.cine #sprint,body.cine #act,body.cine #lamp,body.cine #obj,body.cine #kprompt,body.cine #hint,body.cine #start{display:none!important}
+#fade{position:fixed;inset:0;background:#000;opacity:0;pointer-events:none;transition:opacity 1.6s;z-index:8}
 </style>
+<div id="fade"></div>
 <div id="obj"></div><div id="msg"></div><div id="flash"></div><div id="lamp">Licht</div>
 <div id="ov"><div><h1>NACHTINSEL</h1>
 <p>Ein Sturm hat dein Boot an einer unbekannten Insel zerschellt. Das Funkgerät ist zerlegt, es ist tiefschwarze Nacht – und du bist nicht allein.</p>
@@ -125,6 +128,7 @@ const sea=new THREE.Mesh(new THREE.PlaneGeometry(2000,2000),new THREE.MeshBasicM
 sea.rotation.x=-Math.PI/2;sea.position.y=SEA;
 scene.add(sea);
 let oceanMix=null;
+const oceanTex=waterTex.clone();oceanTex.needsUpdate=true;oceanTex.wrapS=oceanTex.wrapT=THREE.RepeatWrapping;oceanTex.magFilter=oceanTex.minFilter=THREE.NearestFilter;oceanTex.generateMipmaps=false;oceanTex.repeat.set(42,42);
 new THREE.GLTFLoader().load('model/ocean/scene.gltf',gl=>{
   const m=gl.scene;
   m.traverse(o=>{
@@ -132,10 +136,10 @@ new THREE.GLTFLoader().load('model/ocean/scene.gltf',gl=>{
     const t=o.material.map;
     if(t){t.magFilter=t.minFilter=THREE.NearestFilter;t.generateMipmaps=false;t.needsUpdate=true}
     o.frustumCulled=false;
-    o.material=psxify(new THREE.MeshBasicMaterial({map:t,color:0x6f90b0,morphTargets:true,side:THREE.DoubleSide}),false);
+    o.material=psxify(new THREE.MeshBasicMaterial({map:oceanTex,color:0xffffff,morphTargets:true,side:THREE.DoubleSide}),false);
   });
   const w=new THREE.Group();w.add(m);
-  w.scale.set(1.3,.07,1.3);w.position.y=SEA+5.5*.07;
+  w.scale.set(1.3,.035,1.3);w.position.y=SEA+5.6*.035;
   scene.add(w);sea.position.y=SEA-1.5;
   if(gl.animations&&gl.animations.length){oceanMix=new THREE.AnimationMixer(m);gl.animations.forEach(a=>oceanMix.clipAction(a).play())}
 });
@@ -463,6 +467,24 @@ function caught(){
   requestAnimationFrame(()=>requestAnimationFrame(()=>{flashEl.style.transition='opacity 1.5s';flashEl.style.opacity=0}));
   say('Ein Schatten hat dich erwischt – du erwachst am Lager.',4500);
 }
+function startCine(){
+  G.stage=5;const sp=gv.ship.position;
+  G.cine={t:0,p0:cam.position.clone(),p1:new THREE.Vector3(sp.x-24,SEA+7.5,sp.z+13),fade:false};
+  const dx=G.cine.p1.x-sp.x,dz=G.cine.p1.z-sp.z;G.cine.R=Math.hypot(dx,dz);G.cine.a0=Math.atan2(dz,dx);
+  document.body.classList.add('cine');if(fl)fl.visible=false;spot.intensity=0;
+  say('Ein Schiff! Du bist gerettet!',4500);
+}
+function cineTick(dt){
+  const c=G.cine;c.t+=dt;const sp=gv.ship.position,tg=new THREE.Vector3(sp.x,sp.y+3.2,sp.z);
+  let pos;
+  if(c.t<5){const k=c.t/5,e=k*k*(3-2*k);pos=c.p0.clone().lerp(c.p1,e)}
+  else{const k=Math.min((c.t-5)/7,1),a=c.a0-k*1.15,R=c.R*(1-.3*k);
+    pos=new THREE.Vector3(sp.x+Math.cos(a)*R,SEA+7.5-k*3.5,sp.z+Math.sin(a)*R)}
+  cam.position.copy(pos);cam.lookAt(tg);
+  gv.ship.position.y=SEA+Math.sin(c.t*1.1)*.15;
+  if(c.t>10.5&&!c.fade){c.fade=true;$('fade').style.opacity=1}
+  if(c.t>12.3&&!G.over){endGame()}
+}
 function endGame(){
   G.over=true;
   const sec=Math.round((performance.now()-G.t0)/1000),m=Math.floor(sec/60);
@@ -508,13 +530,14 @@ function gameTick(dt,now){
     q.g.position.set(q.x,ground(q.x,q.z)+1,q.z);q.g.rotation.y=Math.atan2(dx,dz);
     if(d<1.1&&G.inv<=0&&G.stage<4+1&&!(G.stage===4&&false))caught();
   });
+  if(G.stage===5&&G.cine)cineTick(dt);
   // Feuer + Schiff
   if(G.stage>=4){
     gv.fireL.intensity=2.6+Math.random()*1.2;gv.flame.scale.set(1+Math.random()*.2,1+Math.random()*.4,1+Math.random()*.2);
     if(G.stage===4){
       G.shipT+=dt;const sh=gv.ship;
       if(sh.position.x>56){sh.position.x-=7*dt;sh.position.z=-8+Math.sin(G.shipT*.5)*1.5}
-      else{G.endT+=dt;if(G.endT>3){say('Ein Schiff! Du bist gerettet!',3000);G.stage=5;setTimeout(endGame,2500)}}
+      else{G.endT+=dt;if(G.endT>2.5)startCine()}
       sh.position.y=SEA+Math.sin(G.shipT)*.15;
     }
   }
@@ -659,7 +682,7 @@ function loop(now){
   cam.position.y=gyS+eye+h+(moving&&h===0?Math.sin(t)*.04:0);
   cam.rotation.set(pitch,yaw,0);
   dome.position.copy(cam.position);
-  waterTex.offset.x+=dt*0.012;waterTex.offset.y+=dt*0.007;
+  waterTex.offset.x+=dt*0.012;waterTex.offset.y+=dt*0.007;oceanTex.offset.x+=dt*0.004;oceanTex.offset.y+=dt*0.0025;
   if(fl&&!held){
     near=Math.hypot(cam.position.x-fl.position.x,cam.position.z-fl.position.z)<2.2;
     if(beacon)beacon.intensity=1.2+Math.sin(now*.003)*.6;
