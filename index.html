@@ -57,7 +57,7 @@ body.kbd #lamp{display:none!important}
 <div id="act" style="display:none">Aufheben</div>
 <div id="start"><span>Klicken zum Starten (Vollbild + Maus-Steuerung)</span></div>
 <div id="kprompt"></div>
-<div id="credit">Modell „<a href="https://sketchfab.com/3d-models/ps1-vhs-tape-f34c138e4aae48f6bce7277cde1d3aa2">PS1 - VHS tape</a>“ von <a href="https://sketchfab.com/Swordmanck">swordmanck</a>, CC BY 4.0 · Modell „<a href="https://sketchfab.com/3d-models/old-flashlight-576daeaa281840cfb3ece4850cc42469">Old Flashlight</a>“ von <a href="https://sketchfab.com/Blender3D">Blender3D</a>, <a href="http://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a></div>
+<div id="credit">Schiff „<a href="https://sketchfab.com/3d-models/ship-66682631cc0141c8a59a90aee2605df0">ship</a>“ von <a href="https://sketchfab.com/mamontnikita62">mamont nikita</a>, CC BY 4.0 · Modell „<a href="https://sketchfab.com/3d-models/ps1-vhs-tape-f34c138e4aae48f6bce7277cde1d3aa2">PS1 - VHS tape</a>“ von <a href="https://sketchfab.com/Swordmanck">swordmanck</a>, CC BY 4.0 · Modell „<a href="https://sketchfab.com/3d-models/old-flashlight-576daeaa281840cfb3ece4850cc42469">Old Flashlight</a>“ von <a href="https://sketchfab.com/Blender3D">Blender3D</a>, <a href="http://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a></div>
 <div id="jump">Springen</div>
 <div id="duck">Ducken</div>
 <div id="sprint">Rennen</div>
@@ -370,7 +370,7 @@ function build(){
     geo.setAttribute('normal',new THREE.Float32BufferAttribute(j.n,3));
     geo.setAttribute('uv',new THREE.Float32BufferAttribute(j.uv,2));
     const mat=psxify(new THREE.MeshBasicMaterial({map:psxTex('model/vhs.png',256,false),side:THREE.DoubleSide}),true);
-    gv.parts.forEach(p=>{const m=new THREE.Mesh(geo,mat);m.scale.setScalar(.55);m.rotation.x=.25;p.mesh.add(m)});
+    gv.parts.forEach(p=>{const m=new THREE.Mesh(geo,mat);m.scale.setScalar(.95);m.rotation.x=.25;p.mesh.add(m)});
   });
   // Lager mit Funkgerät
   const cg=ground(CAMP[0],CAMP[1]),r=new THREE.Group();
@@ -399,12 +399,23 @@ function build(){
   });
   // Rettungsschiff
   const sh=new THREE.Group();
-  const hull=new THREE.Mesh(new THREE.BoxGeometry(14,2,4.5),new THREE.MeshLambertMaterial({color:0x33414f}));hull.position.y=1;
-  const cab=new THREE.Mesh(new THREE.BoxGeometry(4,2.4,3.4),new THREE.MeshLambertMaterial({color:0xcfd8de}));cab.position.set(-2,3.1,0);
-  const lamp=new THREE.Mesh(new THREE.BoxGeometry(.6,.6,.6),new THREE.MeshBasicMaterial({color:0xfff2b0,fog:false}));lamp.position.set(-2,4.8,0);
-  const bow=new THREE.Mesh(new THREE.BoxGeometry(.5,.5,.5),new THREE.MeshBasicMaterial({color:0xfff2b0,fog:false}));bow.position.set(-6.8,2.2,0);
-  sh.add(hull,cab,lamp,bow);
-  gv.shipL=new THREE.PointLight(0xfff2c0,2,70,1);gv.shipL.position.set(-2,5.5,0);sh.add(gv.shipL);
+  const lampM=new THREE.MeshBasicMaterial({color:0xfff2b0,fog:false});
+  const lamp=new THREE.Mesh(new THREE.BoxGeometry(.5,.5,.5),lampM);lamp.position.set(-1.5,6.2,0);
+  const bow=new THREE.Mesh(new THREE.BoxGeometry(.4,.4,.4),lampM);bow.position.set(7,3,0);
+  const inner=new THREE.Group();inner.rotation.y=Math.PI;sh.add(inner);inner.add(lamp,bow);
+  new THREE.GLTFLoader().load('model/ship/scene.gltf',gl=>{
+    const m=gl.scene,bx=new THREE.Box3().setFromObject(m),len=bx.max.x-bx.min.x;
+    const k=16/len;m.scale.multiplyScalar(k);
+    m.updateMatrixWorld(true);const b2=new THREE.Box3().setFromObject(m);
+    m.position.x-=(b2.min.x+b2.max.x)/2;
+    m.traverse(o=>{
+      if(!o.isMesh)return;const t=o.material.map;
+      if(t){t.magFilter=t.minFilter=THREE.NearestFilter;t.generateMipmaps=false;t.needsUpdate=true}
+      o.material=psxify(new THREE.MeshLambertMaterial({map:t,color:0xa9b8cc,side:THREE.DoubleSide}),true);
+    });
+    inner.add(m);
+  });
+  gv.shipL=new THREE.PointLight(0xfff2c0,2,70,1);gv.shipL.position.set(0,6,0);sh.add(gv.shipL);
   sh.position.set(130,SEA,-8);sh.visible=false;scene.add(sh);gv.ship=sh;
 }
 function setStage(n){
@@ -528,7 +539,7 @@ function audioInit(){
   if(!AC||A.ctx)return;
   try{A.ctx=new AC()}catch(_){return}
   A.master=A.ctx.createGain();A.master.gain.value=.9;A.master.connect(A.ctx.destination);
-  const names=['night_ambience','ocean_waves','creepy_ambience','whisper','fire','click','walk','funk'];
+  const names=['night_ambience','ocean_waves','creepy_ambience','whisper','fire','click','walk','funk','jumpscare'];
   Promise.all(names.map(n=>fetch('sounds/'+n+'.mp3').then(r=>r.arrayBuffer()).then(b=>new Promise((ok,no)=>A.ctx.decodeAudioData(b,ok,no))).then(d=>{A.buf[n]=d}).catch(err=>console.warn('Sound konnte nicht geladen werden: sounds/'+n+'.mp3',err))))
     .then(()=>{if(!A.ctx)return;A.ready=true;
       if(A.buf.night_ambience)mkLoop('night_ambience',.4,null,Math.random()*60);
@@ -557,6 +568,7 @@ doAct=function(){
 };
 const _tl=toggleLamp;toggleLamp=function(){const l0=lightOn;_tl();if(lightOn!==l0)playClick()};
 const _eg=endGame;endGame=function(){if(A.master)A.master.gain.setTargetAtTime(.25,A.ctx.currentTime,1);_eg()};
+const _cg=caught;caught=function(){playOnce('jumpscare',null,1);_cg()};
 function isWater(x,z){return ground(x,z)<.22}
 function audioTick(dt,now){
   if(!A.ctx||!A.ready||!G.started)return;
