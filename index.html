@@ -499,6 +499,91 @@ function gameTick(dt,now){
   else lampBtn.style.display='none';
 }
 
+// ===== AUDIO: WebAudio mit 3D-Raumklang =====
+const AC=window.AudioContext||window.webkitAudioContext;
+const A={ctx:null,buf:{},ready:false,master:null,ocean:null,creepy:null,fire:null,wh:[],tw:0,oceanPos:[0,0,0]};
+function mkPanner(rolloff){
+  const p=A.ctx.createPanner();p.panningModel='HRTF';p.distanceModel='linear';p.refDistance=2;p.maxDistance=32;p.rolloffFactor=rolloff;
+  setPos(p,0,0,0);return p;
+}
+function setPos(p,x,y,z){
+  if(p.positionX){const t=A.ctx.currentTime;p.positionX.setTargetAtTime(x,t,.08);p.positionY.setTargetAtTime(y,t,.08);p.positionZ.setTargetAtTime(z,t,.08)}
+  else p.setPosition(x,y,z);
+}
+function mkLoop(name,gain,panner,off){
+  const src=A.ctx.createBufferSource();src.buffer=A.buf[name];src.loop=true;
+  const g=A.ctx.createGain();g.gain.value=gain;
+  src.connect(g);g.connect(panner||A.master);if(panner)panner.connect(A.master);
+  src.start(0,off||0);return{src,g,pan:panner};
+}
+function audioInit(){
+  if(!AC||A.ctx)return;
+  try{A.ctx=new AC()}catch(_){return}
+  A.master=A.ctx.createGain();A.master.gain.value=.9;A.master.connect(A.ctx.destination);
+  const names=['night_ambience','ocean_waves','creepy_ambience','whisper','fire','click'];
+  Promise.all(names.map(n=>fetch('sounds/'+n+'.mp3').then(r=>r.arrayBuffer()).then(b=>new Promise((ok,no)=>A.ctx.decodeAudioData(b,ok,no))).then(d=>{A.buf[n]=d}).catch(()=>{})))
+    .then(()=>{if(!A.ctx)return;A.ready=true;
+      if(A.buf.night_ambience)mkLoop('night_ambience',.4,null,Math.random()*60);
+      if(A.buf.ocean_waves){A.ocean=mkLoop('ocean_waves',0,mkPanner(0),0);A.ocean.g.gain.value=0}
+      if(A.buf.whisper)for(let i=0;i<3;i++){const w=mkLoop('whisper',0,mkPanner(0),i*1.3);A.wh.push(w)}
+    });
+}
+function audioStart(){audioInit();if(A.ctx&&A.ctx.state!=='running')A.ctx.resume()}
+function playClick(pos){
+  if(!A.ready||!A.buf.click)return;
+  const src=A.ctx.createBufferSource();src.buffer=A.buf.click;const g=A.ctx.createGain();g.gain.value=.9;
+  src.connect(g);
+  if(pos){const pn=mkPanner(0);setPos(pn,pos[0],pos[1],pos[2]);g.connect(pn);pn.connect(A.master)}else g.connect(A.master);
+  src.start();
+}
+const _sg=startGame;startGame=function(){audioStart();_sg()};
+const _da2=doAct;
+doAct=function(){
+  const h0=held,l0=lightOn,tg=G.tgt;_da2();
+  if(held!==h0||lightOn!==l0)playClick();
+  else if(tg==='radio')playClick([CAMP[0],ground(CAMP[0],CAMP[1])+.5,CAMP[1]]);
+  else if(tg==='fire')playClick([SUMMIT[0],ground(SUMMIT[0],SUMMIT[1])+.5,SUMMIT[1]]);
+};
+const _tl=toggleLamp;toggleLamp=function(){const l0=lightOn;_tl();if(lightOn!==l0)playClick()};
+const _eg=endGame;endGame=function(){if(A.master)A.master.gain.setTargetAtTime(.25,A.ctx.currentTime,1);_eg()};
+function isWater(x,z){return ground(x,z)<.22}
+function audioTick(dt,now){
+  if(!A.ctx||!A.ready||!G.started)return;
+  const ct=A.ctx.currentTime,px=cam.position.x,py=cam.position.y,pz=cam.position.z;
+  // Hörer = Kamera
+  const L=A.ctx.listener,fw=new THREE.Vector3();cam.getWorldDirection(fw);
+  const up=new THREE.Vector3(0,1,0).applyQuaternion(cam.quaternion);
+  if(L.positionX){L.positionX.value=px;L.positionY.value=py;L.positionZ.value=pz;L.forwardX.value=fw.x;L.forwardY.value=fw.y;L.forwardZ.value=fw.z;L.upX.value=up.x;L.upY.value=up.y;L.upZ.value=up.z}
+  else{L.setPosition(px,py,pz);L.setOrientation(fw.x,fw.y,fw.z,up.x,up.y,up.z)}
+  // Meer: nächstes Wasser suchen (alle 0.25 s), nur in Ufernähe hörbar
+  A.tw-=dt;
+  if(A.tw<=0&&A.ocean){
+    A.tw=.25;let best=1e9,bx=0,bz=0;
+    for(let r=1;r<=24;r+=1.5)for(let k=0;k<16;k++){
+      const a=k/16*6.2832,x=px+Math.cos(a)*r,z=pz+Math.sin(a)*r;
+      if(isWater(x,z)&&r<best){best=r;bx=x;bz=z}
+    }
+    if(best<1e8){setPos(A.ocean.pan,bx,ground(bx,bz)+.3,bz);A.oceanPos=[bx,bz]}
+    const v=best<1e8?Math.pow(Math.max(0,1-best/24),1.3)*1.0:0;
+    A.ocean.g.gain.setTargetAtTime(v,ct,.4);
+  }
+  // Creepy Ambience ab Taschenlampe
+  if(held&&!A.creepy&&A.buf.creepy_ambience){A.creepy=mkLoop('creepy_ambience',0,null,0);A.creepy.g.gain.setTargetAtTime(.45,ct,2)}
+  // Flüstern der Schatten (3D, an der Position jedes Schattens)
+  A.wh.forEach((w,i)=>{
+    const q=gv.sh&&gv.sh[i];
+    if(!q||!q.g.visible||G.over){w.g.gain.setTargetAtTime(0,ct,.2);return}
+    const d=Math.hypot(px-q.x,pz-q.z);
+    setPos(w.pan,q.x,q.g.position.y+.6,q.z);
+    w.g.gain.setTargetAtTime(d<10?Math.pow(1-d/10,1.4)*1.3:0,ct,.15);
+  });
+  // Feuer (3D), nur wenn es brennt
+  if(G.stage>=4&&!A.fire&&A.buf.fire){
+    const fp=mkPanner(1);setPos(fp,SUMMIT[0],ground(SUMMIT[0],SUMMIT[1])+1,SUMMIT[1]);
+    fp.maxDistance=34;A.fire=mkLoop('fire',1,fp,0);
+  }
+}
+
 let last=performance.now(),t=0;
 function loop(now){
   requestAnimationFrame(loop);
@@ -540,7 +625,7 @@ function loop(now){
   if(kbd||pad){const P=pad&&lastIn==='pad';kprompt.style.display='block';kprompt.textContent=held?(lightOn?(P?'X: Licht aus':'E / F: Licht aus'):(P?'X: Licht an':'E / F: Licht an')):(near?(P?'X: Taschenlampe aufheben':'E: Taschenlampe aufheben'):'')}
   else kprompt.style.display='none';
   if(held)fl.position.y=-0.17+(moving&&h===0?Math.sin(t)*.006:0);
-  gameTick(dt,now);
+  gameTick(dt,now);audioTick(dt,now);
   renderer.setRenderTarget(rt);renderer.render(scene,cam);
   renderer.setRenderTarget(null);renderer.render(postScene,postCam);
 }
