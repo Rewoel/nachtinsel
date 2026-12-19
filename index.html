@@ -48,7 +48,7 @@ body.kbd #lamp{display:none!important}
 <div id="obj"></div><div id="msg"></div><div id="flash"></div><div id="lamp">Licht</div>
 <div id="ov"><div><h1>NACHTINSEL</h1>
 <p>Ein Sturm hat dein Boot an einer unbekannten Insel zerschellt. Das Funkgerät ist zerlegt, es ist tiefschwarze Nacht – und du bist nicht allein.</p>
-<p>Finde die <b>Taschenlampe</b>, sammle die <b>4 Funkteile</b>, repariere das Funkgerät am Lager und entzünde auf dem höchsten Hügel ein <b>Signalfeuer</b>, damit dich ein Schiff findet.</p>
+<p>Finde die <b>Taschenlampe</b>, sammle die <b>4 Funkkassetten</b>, repariere das Funkgerät am Lager und entzünde auf dem höchsten Hügel ein <b>Signalfeuer</b>, damit dich ein Schiff findet.</p>
 <p>Die <b>Schatten</b> hassen Licht. Leuchte sie an – und lauf, wenn die Lampe aus ist.</p>
 <button id="go">Spiel starten</button>
 <small>Handy/iPad: Joystick links, rechts wischen zum Umschauen<br>PC: WASD, Maus, Leertaste springen, Shift rennen, C ducken, E Aktion, L Lampe</small></div></div>
@@ -57,7 +57,7 @@ body.kbd #lamp{display:none!important}
 <div id="act" style="display:none">Aufheben</div>
 <div id="start"><span>Klicken zum Starten (Vollbild + Maus-Steuerung)</span></div>
 <div id="kprompt"></div>
-<div id="credit">Modell „<a href="https://sketchfab.com/3d-models/old-flashlight-576daeaa281840cfb3ece4850cc42469">Old Flashlight</a>“ von <a href="https://sketchfab.com/Blender3D">Blender3D</a>, <a href="http://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a></div>
+<div id="credit">Modell „<a href="https://sketchfab.com/3d-models/ps1-vhs-tape-f34c138e4aae48f6bce7277cde1d3aa2">PS1 - VHS tape</a>“ von <a href="https://sketchfab.com/Swordmanck">swordmanck</a>, CC BY 4.0 · Modell „<a href="https://sketchfab.com/3d-models/old-flashlight-576daeaa281840cfb3ece4850cc42469">Old Flashlight</a>“ von <a href="https://sketchfab.com/Blender3D">Blender3D</a>, <a href="http://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a></div>
 <div id="jump">Springen</div>
 <div id="duck">Ducken</div>
 <div id="sprint">Rennen</div>
@@ -344,7 +344,7 @@ addEventListener('resize',resizePSX);
 const G={stage:0,parts:0,caught:0,started:false,over:false,inv:0,built:false,tgt:null,t0:0,shipT:-1,endT:0};
 const CAMP=[-4,27],SUMMIT=[8,-7];
 const PART_POS=[[24,-20],[-26,6],[18,22],[0,-24]];
-const PART_NAME=['Antenne','Röhre','Batterie','Sender-Platine'];
+const PART_NAME=['Funkkassette','Funkkassette','Funkkassette','Funkkassette'];
 const SH_POS=[[-14,-6],[8,-20],[20,6]];
 const gv={};
 const $=id=>document.getElementById(id);
@@ -359,11 +359,19 @@ function pillar(x,z,col,hgt){
 function build(){
   G.built=true;
   gv.parts=PART_POS.map(([x,z])=>{
-    const g=new THREE.Mesh(new THREE.OctahedronGeometry(.32),new THREE.MeshBasicMaterial({color:0x66ffe0}));
-    g.position.set(x,ground(x,z)+1,z);scene.add(g);
+    const g=new THREE.Group();g.position.set(x,ground(x,z)+1,z);scene.add(g);
     return{x,z,mesh:g,pil:pillar(x,z,0x44ffd0,9),taken:false};
   });
   gv.parts.forEach(p=>{p.mesh.visible=false;p.pil.visible=false});
+  fetch('model/vhs.json').then(r=>r.json()).then(j=>{
+    const geo=new THREE.BufferGeometry();
+    geo.setIndex(j.i);
+    geo.setAttribute('position',new THREE.Float32BufferAttribute(j.p,3));
+    geo.setAttribute('normal',new THREE.Float32BufferAttribute(j.n,3));
+    geo.setAttribute('uv',new THREE.Float32BufferAttribute(j.uv,2));
+    const mat=psxify(new THREE.MeshBasicMaterial({map:psxTex('model/vhs.png',256,false),side:THREE.DoubleSide}),true);
+    gv.parts.forEach(p=>{const m=new THREE.Mesh(geo,mat);m.scale.setScalar(.55);m.rotation.x=.25;p.mesh.add(m)});
+  });
   // Lager mit Funkgerät
   const cg=ground(CAMP[0],CAMP[1]),r=new THREE.Group();
   const box=new THREE.Mesh(new THREE.BoxGeometry(.9,.55,.45),new THREE.MeshLambertMaterial({color:0x7a8794}));box.position.y=.28;
@@ -401,8 +409,8 @@ function build(){
 }
 function setStage(n){
   G.stage=n;
-  if(n===1){gv.parts.forEach(p=>{p.mesh.visible=!p.taken;p.pil.visible=!p.taken});say('Die Insel ist nicht leer… Sammle die 4 leuchtenden Funkteile!',6000)}
-  if(n===2){gv.campPil.visible=true;say('Alle Teile! Zurück zum Lager am Strand – repariere das Funkgerät.',6000)}
+  if(n===1){gv.parts.forEach(p=>{p.mesh.visible=!p.taken;p.pil.visible=!p.taken});say('Die Insel ist nicht leer… Sammle die 4 leuchtenden Funkkassetten!',6000)}
+  if(n===2){gv.campPil.visible=true;say('Alle Kassetten! Zurück zum Lager am Strand – repariere das Funkgerät.',6000)}
   if(n===3){gv.campPil.visible=false;gv.firePil.visible=true;gv.led.material.color.set(0x30ff60);say('Funkspruch: „Wir kommen! Zündet auf dem höchsten Hügel ein Signalfeuer!“',7500)}
   if(n===4){gv.firePil.visible=false;gv.flame.visible=true;gv.fireL.intensity=3;gv.ship.visible=true;G.shipT=0;say('Das Feuer brennt! Halte durch, ein Schiff ist unterwegs…',6000)}
 }
@@ -488,8 +496,8 @@ function gameTick(dt,now){
   let ob='',df=null;
   const dd=a=>Math.round(dist2(px,pz,a))+' m';
   if(G.stage===0){ob='Finde die Taschenlampe in der Nähe des Lagers.';if(fl)df=Math.round(Math.hypot(px-fl.position.x,pz-fl.position.z))+' m'}
-  else if(G.stage===1){const r=gv.parts.filter(p=>!p.taken);ob='Sammle die Funkteile ('+G.parts+'/4).';if(r.length)df=Math.round(Math.min(...r.map(p=>Math.hypot(px-p.x,pz-p.z))))+' m bis zum nächsten'}
-  else if(G.stage===2){ob='Bringe die Teile zum Funkgerät am Lager.';df=dd(CAMP)}
+  else if(G.stage===1){const r=gv.parts.filter(p=>!p.taken);ob='Sammle die Funkkassetten ('+G.parts+'/4).';if(r.length)df=Math.round(Math.min(...r.map(p=>Math.hypot(px-p.x,pz-p.z))))+' m bis zum nächsten'}
+  else if(G.stage===2){ob='Bringe die Kassetten zum Funkgerät am Lager.';df=dd(CAMP)}
   else if(G.stage===3){ob='Steige auf den höchsten Hügel und entzünde das Signalfeuer.';df=dd(SUMMIT)}
   else if(G.stage===4){ob='Halte durch – das Rettungsschiff nähert sich!'}
   objEl.innerHTML='<b>Mission</b>'+ob+(df?'<br>Entfernung: '+df:'')+(nearest<12&&G.stage>=1?'<i>⚠ Ein Schatten ist nah! Leuchte ihn an oder lauf!</i>':'');
@@ -520,19 +528,21 @@ function audioInit(){
   if(!AC||A.ctx)return;
   try{A.ctx=new AC()}catch(_){return}
   A.master=A.ctx.createGain();A.master.gain.value=.9;A.master.connect(A.ctx.destination);
-  const names=['night_ambience','ocean_waves','creepy_ambience','whisper','fire','click'];
+  const names=['night_ambience','ocean_waves','creepy_ambience','whisper','fire','click','walk','funk'];
   Promise.all(names.map(n=>fetch('sounds/'+n+'.mp3').then(r=>r.arrayBuffer()).then(b=>new Promise((ok,no)=>A.ctx.decodeAudioData(b,ok,no))).then(d=>{A.buf[n]=d}).catch(err=>console.warn('Sound konnte nicht geladen werden: sounds/'+n+'.mp3',err))))
     .then(()=>{if(!A.ctx)return;A.ready=true;
       if(A.buf.night_ambience)mkLoop('night_ambience',.4,null,Math.random()*60);
+      if(A.buf.walk){A.walk=mkLoop('walk',0,null,0)}
       if(A.buf.ocean_waves){A.ocean=mkLoop('ocean_waves',0,mkPanner(0),0);A.ocean.g.gain.value=0}
       if(A.buf.whisper)for(let i=0;i<3;i++){const w=mkLoop('whisper',0,mkPanner(0),i*1.3);A.wh.push(w)}
     });
 }
 function audioStart(){audioInit();if(A.ctx&&A.ctx.state!=='running')A.ctx.resume()}
 ['pointerdown','keydown','touchend','click'].forEach(ev=>addEventListener(ev,()=>{if(G.started)audioStart()},true));
-function playClick(pos){
-  if(!A.ready||!A.buf.click)return;
-  const src=A.ctx.createBufferSource();src.buffer=A.buf.click;const g=A.ctx.createGain();g.gain.value=.9;
+function playClick(pos){playOnce('click',pos,.9)}
+function playOnce(name,pos,vol){
+  if(!A.ready||!A.buf[name])return;
+  const src=A.ctx.createBufferSource();src.buffer=A.buf[name];const g=A.ctx.createGain();g.gain.value=vol;
   src.connect(g);
   if(pos){const pn=mkPanner(0);setPos(pn,pos[0],pos[1],pos[2]);g.connect(pn);pn.connect(A.master)}else g.connect(A.master);
   src.start();
@@ -542,7 +552,7 @@ const _da2=doAct;
 doAct=function(){
   const h0=held,l0=lightOn,tg=G.tgt;_da2();
   if(held!==h0||lightOn!==l0)playClick();
-  else if(tg==='radio')playClick([CAMP[0],ground(CAMP[0],CAMP[1])+.5,CAMP[1]]);
+  else if(tg==='radio'){const rp=[CAMP[0],ground(CAMP[0],CAMP[1])+.5,CAMP[1]];playClick(rp);setTimeout(()=>playOnce('funk',rp,1.2),250)}
   else if(tg==='fire')playClick([SUMMIT[0],ground(SUMMIT[0],SUMMIT[1])+.5,SUMMIT[1]]);
 };
 const _tl=toggleLamp;toggleLamp=function(){const l0=lightOn;_tl();if(lightOn!==l0)playClick()};
@@ -567,6 +577,13 @@ function audioTick(dt,now){
     if(best<1e8){setPos(A.ocean.pan,bx,ground(bx,bz)+.3,bz);A.oceanPos=[bx,bz]}
     const v=best<1e8?Math.pow(Math.max(0,1-best/24),1.3)*1.0:0;
     A.ocean.g.gain.setTargetAtTime(v,ct,.4);
+  }
+  // Schritte: Tempo und Lautstärke folgen der Bewegung
+  if(A.walk){
+    const spd=A.lp?Math.hypot(px-A.lp[0],pz-A.lp[1])/Math.max(dt,.001):0;A.lp=[px,pz];
+    const on=spd>.6&&spd<14&&h<=.001&&!G.over;
+    A.walk.g.gain.setTargetAtTime(on?.55:0,ct,.06);
+    A.walk.src.playbackRate.setTargetAtTime(Math.max(.6,Math.min(2,spd/4.5)),ct,.1);
   }
   // Creepy Ambience ab Taschenlampe
   if(held&&!A.creepy&&A.buf.creepy_ambience){A.creepy=mkLoop('creepy_ambience',0,null,0);A.creepy.g.gain.setTargetAtTime(.45,ct,2)}
