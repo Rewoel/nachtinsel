@@ -1,0 +1,550 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Nachtinsel – Das Signalfeuer</title>
+<meta name="claude:search" content="Retro-3D-Spiel im Browser im Look der PlayStation-1-Zeit (PSX): niedrige Auflösung, pixelige Texturen, wackelnde Low-Poly-Vertices und Farbraster. Man läuft in Ego-Perspektive bei Nacht über eine Low-Poly-Insel mit Palmen, Felsen und Hügeln, umgeben von Meer, findet Funkteile, repariert das Funkgerät, entkommt den Schatten und entzündet ein Signalfeuer zur Rettung. Steuerung per Touch auf dem iPad oder per Tastatur und Maus.">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#0a1620;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;font-family:-apple-system,system-ui,sans-serif}
+canvas{display:block;position:fixed;inset:0;width:100%;height:100%;image-rendering:pixelated}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+#joy{position:fixed;left:max(40px,env(safe-area-inset-left));bottom:max(40px,env(safe-area-inset-bottom));width:150px;height:150px;border-radius:50%;background:rgba(255,255,255,.22);border:2px solid rgba(255,255,255,.55)}
+#knob{position:absolute;left:50px;top:50px;width:50px;height:50px;border-radius:50%;background:rgba(255,255,255,.75);box-shadow:0 2px 8px rgba(0,0,0,.25)}
+#hint{position:fixed;top:max(16px,env(safe-area-inset-top));left:0;right:0;text-align:center;color:#fff;font-size:15px;text-shadow:0 1px 4px rgba(0,0,0,.45);pointer-events:none;transition:opacity 1s}
+#sprint{position:fixed;right:max(40px,env(safe-area-inset-right));bottom:max(40px,env(safe-area-inset-bottom));width:84px;height:84px;border-radius:50%;background:rgba(255,255,255,.22);border:2px solid rgba(255,255,255,.55);color:#fff;font-weight:600;display:flex;align-items:center;justify-content:center;font-size:14px}
+#jump{position:fixed;right:max(40px,env(safe-area-inset-right));bottom:max(150px,calc(env(safe-area-inset-bottom) + 110px));width:84px;height:84px;border-radius:50%;background:rgba(255,255,255,.22);border:2px solid rgba(255,255,255,.55);color:#fff;font-weight:600;display:flex;align-items:center;justify-content:center;font-size:14px}
+#jump.on{background:rgba(255,255,255,.6);color:#345}
+#duck{position:fixed;right:max(140px,calc(env(safe-area-inset-right) + 100px));bottom:max(40px,env(safe-area-inset-bottom));width:84px;height:84px;border-radius:50%;background:rgba(255,255,255,.22);border:2px solid rgba(255,255,255,.55);color:#fff;font-weight:600;display:flex;align-items:center;justify-content:center;font-size:14px}
+#duck.on{background:rgba(255,255,255,.6);color:#345}
+#act{position:fixed;right:max(40px,env(safe-area-inset-right));bottom:max(260px,calc(env(safe-area-inset-bottom) + 220px));width:84px;height:84px;border-radius:50%;background:rgba(255,235,170,.3);border:2px solid rgba(255,235,170,.8);color:#fff;font-weight:600;display:flex;align-items:center;justify-content:center;text-align:center;font-size:14px}
+#act.on{background:rgba(255,235,170,.75);color:#345}
+#credit{position:fixed;left:0;right:0;bottom:max(6px,env(safe-area-inset-bottom));text-align:center;font-size:11px;color:rgba(255,255,255,.5);pointer-events:none}
+#credit a{color:rgba(255,255,255,.7);pointer-events:auto}
+body.kbd #joy,body.kbd #jump,body.kbd #duck,body.kbd #sprint,body.kbd #act{display:none!important}
+#start{position:fixed;inset:0;display:none;align-items:center;justify-content:center;pointer-events:none;color:#fff;font-size:20px;font-weight:600;text-shadow:0 2px 10px rgba(0,0,0,.7)}
+#start span{background:rgba(0,0,0,.45);padding:14px 22px;border-radius:14px}
+#kprompt{position:fixed;left:0;right:0;bottom:max(40px,calc(env(safe-area-inset-bottom) + 30px));text-align:center;color:#fff;font-size:16px;text-shadow:0 1px 4px rgba(0,0,0,.6);pointer-events:none;display:none}
+#sprint.on{background:rgba(255,255,255,.6);color:#345}
+
+#obj{position:fixed;top:max(14px,env(safe-area-inset-top));left:max(14px,env(safe-area-inset-left));max-width:min(320px,60vw);color:#fff;font-size:14px;line-height:1.35;background:rgba(0,0,0,.5);border-left:3px solid #ffd27a;padding:8px 12px;border-radius:6px;pointer-events:none;display:none}
+#obj b{color:#ffd27a;display:block;font-size:11px;letter-spacing:.08em;text-transform:uppercase}
+#obj i{display:block;color:#ff8a8a;font-style:normal;margin-top:4px}
+#msg{position:fixed;left:0;right:0;top:28%;text-align:center;color:#fff;font-size:18px;font-weight:600;text-shadow:0 2px 8px #000;padding:0 24px;pointer-events:none;opacity:0;transition:opacity .6s}
+#flash{position:fixed;inset:0;background:#a00;opacity:0;pointer-events:none;transition:opacity 1.2s}
+#lamp{position:fixed;right:max(40px,env(safe-area-inset-right));bottom:max(260px,calc(env(safe-area-inset-bottom) + 220px));transform:translateY(-100px);width:70px;height:70px;border-radius:50%;background:rgba(255,255,255,.22);border:2px solid rgba(255,255,255,.55);color:#fff;font-weight:600;display:none;align-items:center;justify-content:center;font-size:13px}
+body.kbd #lamp{display:none!important}
+#ov{position:fixed;inset:0;background:rgba(4,9,14,.94);color:#dfe8ee;display:flex;align-items:center;justify-content:center;text-align:center;padding:24px;z-index:9}
+#ov div{max-width:520px}
+#ov h1{font-size:30px;margin:0 0 6px;color:#ffd27a;letter-spacing:.04em}
+#ov p{font-size:16px;line-height:1.5;margin:10px 0}
+#ov small{color:#8fa4b2;display:block;margin-top:14px;font-size:12px;line-height:1.5}
+#ov button{margin-top:16px;font-size:18px;font-weight:700;padding:12px 28px;border-radius:10px;border:0;background:#ffd27a;color:#1a2630}
+</style>
+<div id="obj"></div><div id="msg"></div><div id="flash"></div><div id="lamp">Licht</div>
+<div id="ov"><div><h1>NACHTINSEL</h1>
+<p>Ein Sturm hat dein Boot an einer unbekannten Insel zerschellt. Das Funkgerät ist zerlegt, es ist tiefschwarze Nacht – und du bist nicht allein.</p>
+<p>Finde die <b>Taschenlampe</b>, sammle die <b>4 Funkteile</b>, repariere das Funkgerät am Lager und entzünde auf dem höchsten Hügel ein <b>Signalfeuer</b>, damit dich ein Schiff findet.</p>
+<p>Die <b>Schatten</b> hassen Licht. Leuchte sie an – und lauf, wenn die Lampe aus ist.</p>
+<button id="go">Spiel starten</button>
+<small>Handy/iPad: Joystick links, rechts wischen zum Umschauen<br>PC: WASD, Maus, Leertaste springen, Shift rennen, C ducken, E Aktion, L Lampe</small></div></div>
+<div id="hint"></div>
+<div id="joy"><div id="knob"></div></div>
+<div id="act" style="display:none">Aufheben</div>
+<div id="start"><span>Klicken zum Starten (Vollbild + Maus-Steuerung)</span></div>
+<div id="kprompt"></div>
+<div id="credit">Modell „<a href="https://sketchfab.com/3d-models/old-flashlight-576daeaa281840cfb3ece4850cc42469">Old Flashlight</a>“ von <a href="https://sketchfab.com/Blender3D">Blender3D</a>, <a href="http://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a></div>
+<div id="jump">Springen</div>
+<div id="duck">Ducken</div>
+<div id="sprint">Rennen</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
+<script>
+const renderer=new THREE.WebGLRenderer({antialias:false});
+renderer.setPixelRatio(1);
+renderer.setSize(innerWidth,innerHeight);
+document.body.prepend(renderer.domElement);
+const scene=new THREE.Scene();
+const sky=new THREE.Color(0x15232d);
+scene.background=sky;
+scene.fog=new THREE.Fog(sky,8,75);
+const cam=new THREE.PerspectiveCamera(75,innerWidth/innerHeight,.1,300);
+cam.rotation.order='YXZ';
+const EYE=1.7;
+cam.position.set(0,EYE,30);
+
+// PSX-Look: 240p-Renderziel, 5-Bit-Farben mit Dither, Vertex-Snapping, pixelige Texturen
+const LOWH=240;
+const psxUni={value:new THREE.Vector2(320,240)};
+const rt=new THREE.WebGLRenderTarget(320,240,{minFilter:THREE.NearestFilter,magFilter:THREE.NearestFilter,depthBuffer:true,stencilBuffer:false});
+const postScene=new THREE.Scene(),postCam=new THREE.OrthographicCamera(-1,1,1,-1,0,1);
+postScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2,2),new THREE.ShaderMaterial({
+  uniforms:{tex:{value:rt.texture},res:psxUni},
+  vertexShader:'varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}',
+  fragmentShader:'uniform sampler2D tex;uniform vec2 res;varying vec2 vUv;void main(){vec3 c=texture2D(tex,vUv).rgb;float d=fract(52.9829189*fract(dot(floor(vUv*res),vec2(0.06711056,0.00583715))));c=floor(c*31.+d)/31.;gl_FragColor=vec4(c,1.);}',
+  depthTest:false,depthWrite:false})));
+function resizePSX(){
+  const w=Math.round(LOWH*innerWidth/innerHeight);
+  rt.setSize(w,LOWH);psxUni.value.set(w,LOWH);
+  renderer.setSize(innerWidth,innerHeight);
+  cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix();
+}
+resizePSX();
+function psxify(mat,snap){
+  mat.onBeforeCompile=sh=>{
+    if(!snap)return;
+    sh.uniforms.uRes=psxUni;
+    sh.vertexShader='uniform vec2 uRes;\n'+sh.vertexShader.replace('#include <project_vertex>','#include <project_vertex>\n  if(gl_Position.w>0.05){vec2 g=uRes*0.5;gl_Position.xy=floor(gl_Position.xy/gl_Position.w*g+0.5)/g*gl_Position.w;}');
+  };
+  return mat;
+}
+function psxTex(url,size,flip){
+  const cv=document.createElement('canvas');cv.width=cv.height=size;
+  const t=new THREE.CanvasTexture(cv);
+  t.magFilter=t.minFilter=THREE.NearestFilter;t.generateMipmaps=false;t.flipY=flip;t.wrapS=t.wrapT=THREE.RepeatWrapping;
+  const im=new Image();
+  im.onload=()=>{const x=cv.getContext('2d');x.imageSmoothingQuality='high';x.drawImage(im,0,0,size,size);t.needsUpdate=true};
+  im.src=url;return t;
+}
+
+// Meer: Pixeltextur, die langsam scrollt (Wasserlinie auf 0.2 m)
+const S=0.1,SEA=2.0*S;
+const wc=document.createElement('canvas');wc.width=wc.height=64;
+const wg=wc.getContext('2d');
+wg.fillStyle='#1b4560';wg.fillRect(0,0,64,64);
+for(let i=0;i<70;i++){wg.fillStyle=Math.random()<.5?'#2a5e7c':'#143a52';wg.fillRect((Math.random()*64)|0,(Math.random()*64)|0,(2+Math.random()*9)|0,1+((Math.random()*2)|0))}
+const waterTex=new THREE.CanvasTexture(wc);
+waterTex.wrapS=waterTex.wrapT=THREE.RepeatWrapping;waterTex.magFilter=waterTex.minFilter=THREE.NearestFilter;waterTex.generateMipmaps=false;
+waterTex.repeat.set(300,300);
+const sea=new THREE.Mesh(new THREE.PlaneGeometry(2000,2000),new THREE.MeshBasicMaterial({map:waterTex}));
+sea.rotation.x=-Math.PI/2;sea.position.y=SEA;
+scene.add(sea);
+
+// Nachthimmel (prozedural): Verlauf, weiche Wolkenschleier, Sterne
+const SW=1024,SH=512,sc=document.createElement('canvas');sc.width=SW;sc.height=SH;
+const s=sc.getContext('2d');
+const grd=s.createLinearGradient(0,0,0,SH);
+grd.addColorStop(0,'#050b12');grd.addColorStop(.35,'#0a1620');grd.addColorStop(.5,'#15232d');
+grd.addColorStop(.6,'#15232d');grd.addColorStop(1,'#15232d');
+s.fillStyle=grd;s.fillRect(0,0,SW,SH);
+// Wolkenschleier
+for(let i=0;i<70;i++){
+  const x=Math.random()*SW,y=SH*(.18+Math.random()*.34),rx=60+Math.random()*160,ry=7+Math.random()*20;
+  s.save();s.translate(x,y);s.rotate((Math.random()-.5)*.25);s.scale(rx/ry,1);
+  const r=s.createRadialGradient(0,0,0,0,0,ry);
+  const a=.03+Math.random()*.05;
+  r.addColorStop(0,`rgba(70,95,110,${a})`);r.addColorStop(1,'rgba(70,95,110,0)');
+  s.fillStyle=r;s.beginPath();s.arc(0,0,ry,0,7);s.fill();s.restore();
+}
+// Sterne gleichmäßig auf der Kugel verteilt, Verzerrung an den Polen ausgeglichen
+for(let i=0;i<1800;i++){
+  const yv=Math.random()*2-1,lat=Math.asin(yv),lon=Math.random()*Math.PI*2;
+  if(yv<-0.02)continue;
+  const x=lon/(Math.PI*2)*SW,y=(1-(lat+Math.PI/2)/Math.PI)*SH;
+  const br=Math.pow(Math.random(),3),rad=.9+br*1.2,al=.35+br*.65;
+  const sx=1/Math.max(Math.cos(lat),.2);
+  s.fillStyle=`rgba(${215+Math.random()*40|0},${225+Math.random()*30|0},255,${al})`;
+  s.beginPath();s.ellipse(x,y,rad*sx,rad,0,0,7);s.fill();
+}
+const skyTex=new THREE.CanvasTexture(sc);
+skyTex.magFilter=skyTex.minFilter=THREE.NearestFilter;skyTex.generateMipmaps=false;
+const dome=new THREE.Mesh(new THREE.SphereGeometry(200,48,32),new THREE.MeshBasicMaterial({map:skyTex,side:THREE.BackSide,fog:false,depthWrite:false}));
+dome.renderOrder=-1;
+scene.add(dome);
+
+// Insel (Modell-Einheiten * 0.1 = Meter), Höhenraster fürs Laufen auf dem Gelände
+const moon=new THREE.DirectionalLight(0x9db4ff,0.45);
+moon.position.set(-30,60,20);scene.add(moon);
+let hf=null;
+function ground(x,z){
+  if(!hf)return 0;
+  const N=hf.n,u=((x/S-hf.x0)/(hf.x1-hf.x0))*(N-1),v=((z/S-hf.z0)/(hf.z1-hf.z0))*(N-1);
+  const iu=Math.max(0,Math.min(N-2,Math.floor(u))),iv=Math.max(0,Math.min(N-2,Math.floor(v)));
+  const fu=Math.max(0,Math.min(1,u-iu)),fv=Math.max(0,Math.min(1,v-iv));
+  const h=hf.h,a=h[iv*N+iu],b=h[iv*N+iu+1],c=h[(iv+1)*N+iu],d=h[(iv+1)*N+iu+1];
+  return ((a*(1-fu)+b*fu)*(1-fv)+(c*(1-fu)+d*fu)*fv)*S;
+}
+fetch('model/height.json').then(r=>r.json()).then(j=>{hf=j;placeFl()});
+// Kollision: Kreise (x, z, Radius, Unterkante, Oberkante in m) für Palmenstämme und Felsen; Gras bleibt begehbar
+let cols=[];
+fetch('model/colliders.json').then(r=>r.json()).then(j=>{cols=j});
+function collide(foot){
+  const pr=0.3;
+  for(let k=0;k<2;k++)for(let i=0;i<cols.length;i++){
+    const c=cols[i];
+    if(foot+1.6<c[3]||foot>c[4])continue;
+    const dx=cam.position.x-c[0],dz=cam.position.z-c[1],m=c[2]+pr,d2=dx*dx+dz*dz;
+    if(d2<m*m){const d=Math.sqrt(d2)||1e-4;cam.position.x=c[0]+dx/d*m;cam.position.z=c[1]+dz/d*m}
+  }
+}
+fetch('model/island.glb.txt').then(r=>r.text()).then(b=>{
+  const buf=Uint8Array.from(atob(b),c=>c.charCodeAt(0)).buffer;
+  new THREE.GLTFLoader().parse(buf,'',gltf=>{
+    const m=gltf.scene;m.scale.setScalar(S);
+    m.traverse(o=>{
+      if(!o.isMesh)return;
+      const mt=o.material,t=mt.map;
+      if(t){t.magFilter=t.minFilter=THREE.NearestFilter;t.generateMipmaps=false;t.needsUpdate=true}
+      const lm=new THREE.MeshLambertMaterial({map:t,color:0x5a6a85,side:THREE.DoubleSide});
+      psxify(lm,!/terrain/i.test(o.name));
+      o.material=lm;
+    });
+    scene.add(m);
+  });
+});
+
+// Licht + Taschenlampe (Modell: "Old Flashlight" von Blender3D, CC BY 4.0)
+scene.add(cam);
+scene.add(new THREE.AmbientLight(0xffffff,1));
+const spot=new THREE.SpotLight(0xfff0d0,0,45,0.42,0.55,1);
+spot.position.set(0.2,-0.15,-0.55);
+spot.target.position.set(0,0,-8);
+cam.add(spot);cam.add(spot.target);
+const FL_S=0.32/5.74;            // Modell ist 5.74 Einheiten lang -> 32 cm
+let fl=null,beacon=null,held=false,lightOn=false,near=false;
+fetch('model/scene.b64.txt').then(r=>r.text()).then(b=>{
+  const buf=Uint8Array.from(atob(b),c=>c.charCodeAt(0)).buffer;
+  const geo=new THREE.BufferGeometry();
+  geo.setIndex(new THREE.BufferAttribute(new Uint32Array(buf,0,3960),1));
+  geo.setAttribute('uv',new THREE.BufferAttribute(new Float32Array(buf,15840,1316*2),2));
+  geo.setAttribute('position',new THREE.BufferAttribute(new Float32Array(buf,26368,1316*3),3));
+  geo.setAttribute('normal',new THREE.BufferAttribute(new Float32Array(buf,26368+15792,1316*3),3));
+  const mat=psxify(new THREE.MeshLambertMaterial({map:psxTex('model/None_baseColor.jpg',256,false),side:THREE.DoubleSide}),true);
+  const mesh=new THREE.Mesh(geo,mat);
+  mesh.rotation.x=-Math.PI/2;      // Ausrichtung aus der glTF-Datei; Linse zeigt dann nach +z
+  mesh.scale.setScalar(FL_S);
+  fl=new THREE.Group();fl.add(mesh);
+  fl.position.set(2,0.72*FL_S,24);fl.rotation.y=0.6;
+  scene.add(fl);
+  beacon=new THREE.PointLight(0xffe2a0,1.5,7,1);
+  beacon.position.set(2,0.7,24);scene.add(beacon);
+  placeFl();
+});
+let flPlaced=false;
+function placeFl(){
+  if(flPlaced||!fl||!hf||held)return;flPlaced=true;
+  const y=ground(2,24);
+  fl.position.y=y+0.72*FL_S;beacon.position.y=y+0.7;
+}
+const act=document.getElementById('act');
+function doAct(){
+  if(!fl)return;
+  if(!held){
+    if(!near)return;
+    held=true;scene.remove(fl);cam.add(fl);
+    fl.position.set(0.2,-0.17,-0.42);fl.rotation.set(0.04,Math.PI,0);
+    scene.remove(beacon);
+    hint.textContent='Taschenlampe aufgehoben – „Licht an“ drücken (PC: L)';
+    hint.style.opacity=1;setTimeout(()=>hint.style.opacity=0,4000);
+  }else{
+    lightOn=!lightOn;spot.intensity=lightOn?6:0;
+  }
+  act.classList.toggle('on',lightOn);
+}
+act.addEventListener('pointerdown',e=>{e.stopPropagation();doAct()});
+
+// Eingabe
+let yaw=0,pitch=0,mx=0,my=0,sprint=false;
+const joy=document.getElementById('joy'),knob=document.getElementById('knob'),hint=document.getElementById('hint');
+let joyId=null,lookId=null,lastX=0,lastY=0;
+function hideHint(){hint.style.opacity=0}
+function setJoy(e){
+  const r=joy.getBoundingClientRect(),cx=r.left+r.width/2,cy=r.top+r.height/2;
+  let dx=e.clientX-cx,dy=e.clientY-cy;const m=Math.hypot(dx,dy),max=60;
+  if(m>max){dx*=max/m;dy*=max/m}
+  knob.style.transform=`translate(${dx}px,${dy}px)`;
+  mx=dx/max;my=dy/max;
+}
+joy.addEventListener('pointerdown',e=>{joyId=e.pointerId;joy.setPointerCapture(e.pointerId);setJoy(e);hideHint()});
+joy.addEventListener('pointermove',e=>{if(e.pointerId===joyId)setJoy(e)});
+const endJoy=e=>{if(e.pointerId===joyId){joyId=null;mx=my=0;knob.style.transform=''}};
+joy.addEventListener('pointerup',endJoy);joy.addEventListener('pointercancel',endJoy);
+
+const sp=document.getElementById('sprint');
+sp.addEventListener('pointerdown',e=>{e.stopPropagation();sprint=!sprint;sp.classList.toggle('on',sprint)});
+
+let vy=0,h=0,gyS=null;
+function doJump(){if(h<=0.001){vy=6.5}}
+const jb=document.getElementById('jump');
+jb.addEventListener('pointerdown',e=>{e.stopPropagation();doJump();jb.classList.add('on')});
+const jEnd=()=>jb.classList.remove('on');
+jb.addEventListener('pointerup',jEnd);jb.addEventListener('pointercancel',jEnd);
+let duck=false,eye=EYE;
+const db=document.getElementById('duck');
+db.addEventListener('pointerdown',e=>{e.stopPropagation();duck=!duck;db.classList.toggle('on',duck)});
+const el=renderer.domElement;
+el.addEventListener('pointerdown',e=>{if(lookId===null){lookId=e.pointerId;lastX=e.clientX;lastY=e.clientY;el.setPointerCapture(e.pointerId);hideHint()}});
+el.addEventListener('pointermove',e=>{
+  if(e.pointerId!==lookId)return;
+  yaw-=(e.clientX-lastX)*.005;
+  pitch-=(e.clientY-lastY)*.005;
+  pitch=Math.max(-1.4,Math.min(1.4,pitch));
+  lastX=e.clientX;lastY=e.clientY;
+});
+const endLook=e=>{if(e.pointerId===lookId)lookId=null};
+el.addEventListener('pointerup',endLook);el.addEventListener('pointercancel',endLook);
+
+// Tastatur (Fallback am Computer)
+const kprompt=document.getElementById('kprompt'),startEl=document.getElementById('start');
+let kbd=false,lockFailed=false,pad=false,lastIn='kbd';
+const GAMEKEYS=new Set(['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space','ShiftLeft','ControlLeft','KeyC','KeyE','KeyF']);
+const locked=()=>document.pointerLockElement===el;
+function updateStart(){startEl.style.display=(kbd&&!locked()&&!lockFailed)?'flex':'none'}
+function enterGame(){
+  try{const d=document.documentElement,r=d.requestFullscreen||d.webkitRequestFullscreen;
+    if(r&&!document.fullscreenElement&&!document.webkitFullscreenElement){const p=r.call(d,{navigationUI:'hide'});if(p&&p.catch)p.catch(()=>{})}}catch(_){}
+  try{const p=el.requestPointerLock();if(p&&p.catch)p.catch(()=>{lockFailed=true;updateStart()})}catch(_){lockFailed=true;updateStart()}
+}
+function setKbd(on){
+  if(kbd===on)return;kbd=on;if(on)lastIn='kbd';document.body.classList.toggle('kbd',kbd||pad);
+  if(on){hint.textContent='WASD: Laufen · Maus: Umschauen · Leertaste: Springen · Shift: Rennen · C: Ducken · Esc: Maus freigeben';hint.style.opacity=1;setTimeout(()=>{if(kbd)hint.style.opacity=0},9000)}
+  updateStart();
+}
+document.addEventListener('pointerlockchange',updateStart);
+document.addEventListener('pointerlockerror',()=>{lockFailed=true;updateStart()});
+document.addEventListener('pointerdown',e=>{if(e.pointerType==='touch'){setKbd(false);setPad(false)}},true);
+el.addEventListener('click',()=>{if(kbd&&!locked()&&!lockFailed)enterGame()});
+document.addEventListener('mousemove',e=>{if(locked()){yaw-=e.movementX*.0025;pitch=Math.max(-1.4,Math.min(1.4,pitch-e.movementY*.0025))}});
+function setPad(on){
+  if(pad===on)return;pad=on;if(on)lastIn='pad';document.body.classList.toggle('kbd',kbd||pad);
+  if(on){hint.textContent='Linker Stick: Laufen · Rechter Stick: Umschauen · A: Springen · B: Ducken · X: Aufheben / Licht · RT: Rennen';hint.style.opacity=1;setTimeout(()=>{if(pad)hint.style.opacity=0},9000)}
+}
+addEventListener('gamepadconnected',()=>setPad(true));
+addEventListener('gamepaddisconnected',()=>{if(!(navigator.getGamepads?[...navigator.getGamepads()]:[]).some(g=>g&&g.connected))setPad(false)});
+let padJump=false,padAct=false;
+function pollPad(dt){
+  const gp=(navigator.getGamepads?[...navigator.getGamepads()]:[]).find(g=>g&&g.connected);
+  if(!gp)return null;
+  const dz=v=>Math.abs(v)<.18?0:(v-Math.sign(v)*.18)/.82;
+  const b=i=>!!(gp.buttons[i]&&gp.buttons[i].pressed);
+  let lx=dz(gp.axes[0]||0),ly=dz(gp.axes[1]||0);
+  const rx=dz(gp.axes[2]||0),ry=dz(gp.axes[3]||0);
+  if(b(12))ly=-1;if(b(13))ly=1;if(b(14))lx=-1;if(b(15))lx=1;
+  if(lx||ly||rx||ry||gp.buttons.some(x=>x.pressed))setPad(true);
+  yaw-=rx*2.6*dt;pitch=Math.max(-1.4,Math.min(1.4,pitch-ry*1.8*dt));
+  const j=b(0),a=b(2);
+  if(j&&!padJump)doJump();
+  if(a&&!padAct)doAct();
+  padJump=j;padAct=a;
+  return{lx,ly,crouch:b(1),sprint:b(10)||b(7)||b(5)};
+}
+const keys={};
+addEventListener('keydown',e=>{keys[e.code]=1;if(GAMEKEYS.has(e.code)){lastIn='kbd';setKbd(true);if(!locked()&&!lockFailed)enterGame()}if(e.code==='Space'){e.preventDefault();doJump()}if(e.code==='KeyE'||e.code==='KeyF')doAct();});
+addEventListener('keyup',e=>{keys[e.code]=0});
+
+addEventListener('resize',resizePSX);
+
+
+// ===== SPIEL: Story, Mission, Ziel =====
+const G={stage:0,parts:0,caught:0,started:false,over:false,inv:0,built:false,tgt:null,t0:0,shipT:-1,endT:0};
+const CAMP=[-4,27],SUMMIT=[8,-7];
+const PART_POS=[[24,-20],[-26,6],[18,22],[0,-24]];
+const PART_NAME=['Antenne','Röhre','Batterie','Sender-Platine'];
+const SH_POS=[[-14,-6],[8,-20],[20,6]];
+const gv={};
+const $=id=>document.getElementById(id);
+const objEl=$('obj'),msgEl=$('msg'),flashEl=$('flash'),ov=$('ov'),lampBtn=$('lamp');
+const dist2=(x,z,a)=>Math.hypot(x-a[0],z-a[1]);
+let msgTO=0;
+function say(t,ms){msgEl.textContent=t;msgEl.style.opacity=1;clearTimeout(msgTO);msgTO=setTimeout(()=>msgEl.style.opacity=0,ms||4500)}
+function pillar(x,z,col,hgt){
+  const m=new THREE.Mesh(new THREE.CylinderGeometry(.1,.1,hgt,6,1,true),new THREE.MeshBasicMaterial({color:col,transparent:true,opacity:.45,blending:THREE.AdditiveBlending,depthWrite:false,fog:false,side:THREE.DoubleSide}));
+  m.position.set(x,ground(x,z)+hgt/2,z);scene.add(m);return m;
+}
+function build(){
+  G.built=true;
+  gv.parts=PART_POS.map(([x,z])=>{
+    const g=new THREE.Mesh(new THREE.OctahedronGeometry(.32),new THREE.MeshBasicMaterial({color:0x66ffe0}));
+    g.position.set(x,ground(x,z)+1,z);scene.add(g);
+    return{x,z,mesh:g,pil:pillar(x,z,0x44ffd0,9),taken:false};
+  });
+  gv.parts.forEach(p=>{p.mesh.visible=false;p.pil.visible=false});
+  // Lager mit Funkgerät
+  const cg=ground(CAMP[0],CAMP[1]),r=new THREE.Group();
+  const box=new THREE.Mesh(new THREE.BoxGeometry(.9,.55,.45),new THREE.MeshLambertMaterial({color:0x7a8794}));box.position.y=.28;
+  const ant=new THREE.Mesh(new THREE.CylinderGeometry(.02,.02,1.4,4),new THREE.MeshLambertMaterial({color:0xaaaaaa}));ant.position.set(.35,1.1,0);
+  gv.led=new THREE.Mesh(new THREE.BoxGeometry(.1,.1,.1),new THREE.MeshBasicMaterial({color:0xff2020,fog:false}));gv.led.position.set(-.3,.58,.2);
+  r.add(box,ant,gv.led);r.position.set(CAMP[0],cg,CAMP[1]);r.rotation.y=.5;scene.add(r);
+  gv.campPil=pillar(CAMP[0],CAMP[1],0xffffff,8);gv.campPil.visible=false;
+  // Signalfeuer-Holzstoss
+  const sg=ground(SUMMIT[0],SUMMIT[1]),lm=new THREE.MeshLambertMaterial({color:0x4a3524});
+  for(let i=0;i<4;i++){const l=new THREE.Mesh(new THREE.BoxGeometry(.18,.18,1.6),lm);l.position.set(SUMMIT[0],sg+.3+(i>>1)*.18,SUMMIT[1]);l.rotation.y=i*.8;scene.add(l)}
+  gv.firePil=pillar(SUMMIT[0],SUMMIT[1],0xffaa33,14);gv.firePil.visible=false;
+  gv.flame=new THREE.Mesh(new THREE.ConeGeometry(.7,1.8,6),new THREE.MeshBasicMaterial({color:0xff8a1f,fog:false}));
+  gv.flame.position.set(SUMMIT[0],sg+1.1,SUMMIT[1]);gv.flame.visible=false;scene.add(gv.flame);
+  gv.fireL=new THREE.PointLight(0xff9040,0,30,1);gv.fireL.position.set(SUMMIT[0],sg+1.5,SUMMIT[1]);scene.add(gv.fireL);
+  // Schatten
+  gv.sh=SH_POS.map(([x,z])=>{
+    const g=new THREE.Group(),bm=new THREE.MeshBasicMaterial({color:0x000000});
+    const body=new THREE.Mesh(new THREE.CylinderGeometry(.3,.55,2,6),bm);
+    const head=new THREE.Mesh(new THREE.SphereGeometry(.38,6,5),bm);head.position.y=1.25;
+    const em=new THREE.MeshBasicMaterial({color:0xff2a2a,fog:false});
+    const e1=new THREE.Mesh(new THREE.BoxGeometry(.12,.07,.05),em),e2=e1.clone();
+    e1.position.set(-.14,1.3,.34);e2.position.set(.14,1.3,.34);
+    g.add(body,head,e1,e2);g.visible=false;scene.add(g);
+    return{g,x,z,x0:x,z0:z,wa:Math.random()*6.28,wt:1};
+  });
+  // Rettungsschiff
+  const sh=new THREE.Group();
+  const hull=new THREE.Mesh(new THREE.BoxGeometry(14,2,4.5),new THREE.MeshLambertMaterial({color:0x33414f}));hull.position.y=1;
+  const cab=new THREE.Mesh(new THREE.BoxGeometry(4,2.4,3.4),new THREE.MeshLambertMaterial({color:0xcfd8de}));cab.position.set(-2,3.1,0);
+  const lamp=new THREE.Mesh(new THREE.BoxGeometry(.6,.6,.6),new THREE.MeshBasicMaterial({color:0xfff2b0,fog:false}));lamp.position.set(-2,4.8,0);
+  const bow=new THREE.Mesh(new THREE.BoxGeometry(.5,.5,.5),new THREE.MeshBasicMaterial({color:0xfff2b0,fog:false}));bow.position.set(-6.8,2.2,0);
+  sh.add(hull,cab,lamp,bow);
+  gv.shipL=new THREE.PointLight(0xfff2c0,2,70,1);gv.shipL.position.set(-2,5.5,0);sh.add(gv.shipL);
+  sh.position.set(130,SEA,-8);sh.visible=false;scene.add(sh);gv.ship=sh;
+}
+function setStage(n){
+  G.stage=n;
+  if(n===1){gv.parts.forEach(p=>{p.mesh.visible=!p.taken;p.pil.visible=!p.taken});say('Die Insel ist nicht leer… Sammle die 4 leuchtenden Funkteile!',6000)}
+  if(n===2){gv.campPil.visible=true;say('Alle Teile! Zurück zum Lager am Strand – repariere das Funkgerät.',6000)}
+  if(n===3){gv.campPil.visible=false;gv.firePil.visible=true;gv.led.material.color.set(0x30ff60);say('Funkspruch: „Wir kommen! Zündet auf dem höchsten Hügel ein Signalfeuer!“',7500)}
+  if(n===4){gv.firePil.visible=false;gv.flame.visible=true;gv.fireL.intensity=3;gv.ship.visible=true;G.shipT=0;say('Das Feuer brennt! Halte durch, ein Schiff ist unterwegs…',6000)}
+}
+function useTgt(){
+  if(G.tgt==='radio'){setStage(3)}
+  else if(G.tgt==='fire'){setStage(4)}
+  G.tgt=null;
+}
+const _doAct=doAct;
+doAct=function(){if(G.tgt){useTgt();return}_doAct()};
+function toggleLamp(){if(!held)return;lightOn=!lightOn;spot.intensity=lightOn?6:0;act.classList.toggle('on',lightOn)}
+lampBtn.addEventListener('pointerdown',e=>{e.stopPropagation();toggleLamp()});
+addEventListener('keydown',e=>{if(e.code==='KeyL')toggleLamp();if(e.code==='Enter'&&!G.started)startGame()});
+function startGame(){
+  if(G.started)return;G.started=true;G.t0=performance.now();ov.style.display='none';objEl.style.display='block';
+  say('Du erwachst am Strand. Es ist stockdunkel – such die Taschenlampe in der Nähe!',6000);
+}
+$('go').addEventListener('click',startGame);
+function caught(){
+  G.caught++;G.inv=5;
+  cam.position.x=CAMP[0]+2;cam.position.z=CAMP[1]-1;h=0;vy=0;
+  gv.sh.forEach(q=>{q.x=q.x0;q.z=q.z0});
+  flashEl.style.transition='none';flashEl.style.opacity=.85;
+  requestAnimationFrame(()=>requestAnimationFrame(()=>{flashEl.style.transition='opacity 1.5s';flashEl.style.opacity=0}));
+  say('Ein Schatten hat dich erwischt – du erwachst am Lager.',4500);
+}
+function endGame(){
+  G.over=true;
+  const sec=Math.round((performance.now()-G.t0)/1000),m=Math.floor(sec/60);
+  ov.innerHTML='<div><h1>GERETTET!</h1><p>Das Schiff nimmt dich an Bord. Hinter dir verschwindet die Nachtinsel im Dunkeln – und mit ihr die Schatten.</p><p>Zeit: <b>'+m+' min '+(sec%60)+' s</b><br>Von Schatten erwischt: <b>'+G.caught+'×</b></p><button onclick="location.reload()">Nochmal spielen</button></div>';
+  ov.style.display='flex';objEl.style.display='none';
+}
+function gameTick(dt,now){
+  if(!hf)return;if(!G.built)build();
+  if(!G.started||G.over)return;
+  const px=cam.position.x,pz=cam.position.z;
+  if(G.inv>0)G.inv-=dt;
+  if(G.stage===0&&held){setStage(1)}
+  // Funkteile einsammeln
+  if(G.stage===1){
+    gv.parts.forEach((p,i)=>{
+      if(p.taken)return;
+      p.mesh.rotation.y+=dt*2;p.mesh.position.y=ground(p.x,p.z)+1+Math.sin(now*.004+i)*.12;
+      if(Math.hypot(px-p.x,pz-p.z)<1.7){
+        p.taken=true;p.mesh.visible=false;p.pil.visible=false;G.parts++;
+        say(PART_NAME[i]+' gefunden! ('+G.parts+'/4)',3500);
+        if(G.parts===4)setStage(2);
+      }
+    });
+  }
+  // Aktionsziele
+  G.tgt=null;let tl='';
+  if(G.stage===2&&dist2(px,pz,CAMP)<3){G.tgt='radio';tl='Funkgerät reparieren'}
+  if(G.stage===3&&dist2(px,pz,SUMMIT)<3.2){G.tgt='fire';tl='Signalfeuer anzünden'}
+  // Schatten
+  let nearest=99;
+  gv.sh.forEach((q,i)=>{
+    q.g.visible=G.stage>=1&&G.stage<5;
+    if(!q.g.visible)return;
+    const dx=px-q.x,dz=pz-q.z,d=Math.hypot(dx,dz)||1e-3;
+    nearest=Math.min(nearest,d);
+    const lit=lightOn&&held&&d<18&&((-(q.x-px)*Math.sin(yaw)-(q.z-pz)*Math.cos(yaw))/d>.8);
+    let vx,vz,sp;
+    if(lit){vx=-dx/d;vz=-dz/d;sp=3.4}
+    else if(d<16&&G.inv<=0){vx=dx/d;vz=dz/d;sp=(lightOn&&held)?2:2.7}
+    else{q.wt-=dt;if(q.wt<=0){q.wa=Math.random()*6.28;q.wt=2+Math.random()*3}vx=Math.cos(q.wa);vz=Math.sin(q.wa);sp=1}
+    const nx=q.x+vx*sp*dt,nz=q.z+vz*sp*dt;
+    if(ground(nx,nz)>.5&&Math.abs(nx)<33&&Math.abs(nz)<33){q.x=nx;q.z=nz}else q.wa+=2.2;
+    q.g.position.set(q.x,ground(q.x,q.z)+1,q.z);q.g.rotation.y=Math.atan2(dx,dz);
+    if(d<1.1&&G.inv<=0&&G.stage<4+1&&!(G.stage===4&&false))caught();
+  });
+  // Feuer + Schiff
+  if(G.stage>=4){
+    gv.fireL.intensity=2.6+Math.random()*1.2;gv.flame.scale.set(1+Math.random()*.2,1+Math.random()*.4,1+Math.random()*.2);
+    if(G.stage===4){
+      G.shipT+=dt;const sh=gv.ship;
+      if(sh.position.x>56){sh.position.x-=7*dt;sh.position.z=-8+Math.sin(G.shipT*.5)*1.5}
+      else{G.endT+=dt;if(G.endT>3){say('Ein Schiff! Du bist gerettet!',3000);G.stage=5;setTimeout(endGame,2500)}}
+      sh.position.y=SEA+Math.sin(G.shipT)*.15;
+    }
+  }
+  // HUD
+  let ob='',df=null;
+  const dd=a=>Math.round(dist2(px,pz,a))+' m';
+  if(G.stage===0){ob='Finde die Taschenlampe in der Nähe des Lagers.';if(fl)df=Math.round(Math.hypot(px-fl.position.x,pz-fl.position.z))+' m'}
+  else if(G.stage===1){const r=gv.parts.filter(p=>!p.taken);ob='Sammle die Funkteile ('+G.parts+'/4).';if(r.length)df=Math.round(Math.min(...r.map(p=>Math.hypot(px-p.x,pz-p.z))))+' m bis zum nächsten'}
+  else if(G.stage===2){ob='Bringe die Teile zum Funkgerät am Lager.';df=dd(CAMP)}
+  else if(G.stage===3){ob='Steige auf den höchsten Hügel und entzünde das Signalfeuer.';df=dd(SUMMIT)}
+  else if(G.stage===4){ob='Halte durch – das Rettungsschiff nähert sich!'}
+  objEl.innerHTML='<b>Mission</b>'+ob+(df?'<br>Entfernung: '+df:'')+(nearest<12&&G.stage>=1?'<i>⚠ Ein Schatten ist nah! Leuchte ihn an oder lauf!</i>':'');
+  // Buttons
+  if(G.tgt){act.style.display='flex';act.textContent=tl;act.classList.remove('on');if(held)lampBtn.style.display='flex';
+    if(kbd||pad){kprompt.style.display='block';kprompt.textContent='E: '+tl}}
+  else lampBtn.style.display='none';
+}
+
+let last=performance.now(),t=0;
+function loop(now){
+  requestAnimationFrame(loop);
+  const dt=Math.min((now-last)/1000,.05);last=now;
+  let fx=my,sx=mx;
+  if(keys.KeyW||keys.ArrowUp)fx=-1;
+  if(keys.KeyS||keys.ArrowDown)fx=1;
+  if(keys.KeyA||keys.ArrowLeft)sx=-1;
+  if(keys.KeyD||keys.ArrowRight)sx=1;
+  const pd=pollPad(dt);
+  if(pd&&(pd.lx||pd.ly)){fx=pd.ly;sx=pd.lx}
+  const crouch=duck||keys.KeyC||keys.ControlLeft||(pd&&pd.crouch);
+  const run=(sprint||keys.ShiftLeft||(pd&&pd.sprint))&&!crouch;
+  const speed=(run?9:crouch?2:4.5)*dt;
+  eye+=((crouch?0.9:EYE)-eye)*Math.min(1,dt*12);
+  // fx>0 = rückwärts (Joystick nach unten)
+  const f=-fx;
+  cam.position.x+=(-Math.sin(yaw)*f+Math.cos(yaw)*sx)*speed;
+  cam.position.z+=(-Math.cos(yaw)*f-Math.sin(yaw)*sx)*speed;
+  collide(gyS===null?0:gyS+h);
+  {const HALF=34.5;cam.position.x=Math.max(-HALF,Math.min(HALF,cam.position.x));cam.position.z=Math.max(-HALF,Math.min(HALF,cam.position.z))}
+  const moving=Math.hypot(fx,sx)>.05;
+  if(moving)t+=dt*(run?12:8);
+  vy-=18*dt;h+=vy*dt;
+  if(h<=0){h=0;vy=0}
+  const gy=ground(cam.position.x,cam.position.z);
+  gyS=gyS===null?gy:gyS+(gy-gyS)*Math.min(1,dt*20);
+  cam.position.y=gyS+eye+h+(moving&&h===0?Math.sin(t)*.04:0);
+  cam.rotation.set(pitch,yaw,0);
+  dome.position.copy(cam.position);
+  waterTex.offset.x+=dt*0.012;waterTex.offset.y+=dt*0.007;
+  if(fl&&!held){
+    near=Math.hypot(cam.position.x-fl.position.x,cam.position.z-fl.position.z)<2.2;
+    if(beacon)beacon.intensity=1.2+Math.sin(now*.003)*.6;
+  }
+  if(held){act.style.display='flex';act.textContent=lightOn?'Licht aus':'Licht an'}
+  else if(near){act.style.display='flex';act.textContent='Aufheben'}
+  else act.style.display='none';
+  if(kbd||pad){const P=pad&&lastIn==='pad';kprompt.style.display='block';kprompt.textContent=held?(lightOn?(P?'X: Licht aus':'E / F: Licht aus'):(P?'X: Licht an':'E / F: Licht an')):(near?(P?'X: Taschenlampe aufheben':'E: Taschenlampe aufheben'):'')}
+  else kprompt.style.display='none';
+  if(held)fl.position.y=-0.17+(moving&&h===0?Math.sin(t)*.006:0);
+  gameTick(dt,now);
+  renderer.setRenderTarget(rt);renderer.render(scene,cam);
+  renderer.setRenderTarget(null);renderer.render(postScene,postCam);
+}
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
