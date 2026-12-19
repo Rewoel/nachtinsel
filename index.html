@@ -57,7 +57,7 @@ body.kbd #lamp{display:none!important}
 <div id="act" style="display:none">Aufheben</div>
 <div id="start"><span>Klicken zum Starten (Vollbild + Maus-Steuerung)</span></div>
 <div id="kprompt"></div>
-<div id="credit">Schiff „<a href="https://sketchfab.com/3d-models/ship-66682631cc0141c8a59a90aee2605df0">ship</a>“ von <a href="https://sketchfab.com/mamontnikita62">mamont nikita</a>, CC BY 4.0 · Modell „<a href="https://sketchfab.com/3d-models/ps1-vhs-tape-f34c138e4aae48f6bce7277cde1d3aa2">PS1 - VHS tape</a>“ von <a href="https://sketchfab.com/Swordmanck">swordmanck</a>, CC BY 4.0 · Modell „<a href="https://sketchfab.com/3d-models/old-flashlight-576daeaa281840cfb3ece4850cc42469">Old Flashlight</a>“ von <a href="https://sketchfab.com/Blender3D">Blender3D</a>, <a href="http://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a></div>
+<div id="credit">Meer „<a href="https://sketchfab.com/3d-models/ocean-wave-f86f444dc7cc4458a0140f05a03c5896">ocean wave</a>“ von <a href="https://sketchfab.com/3dartel">Andrea Marziano</a>, CC BY 4.0 · Schiff „<a href="https://sketchfab.com/3d-models/ship-66682631cc0141c8a59a90aee2605df0">ship</a>“ von <a href="https://sketchfab.com/mamontnikita62">mamont nikita</a>, CC BY 4.0 · Modell „<a href="https://sketchfab.com/3d-models/ps1-vhs-tape-f34c138e4aae48f6bce7277cde1d3aa2">PS1 - VHS tape</a>“ von <a href="https://sketchfab.com/Swordmanck">swordmanck</a>, CC BY 4.0 · Modell „<a href="https://sketchfab.com/3d-models/old-flashlight-576daeaa281840cfb3ece4850cc42469">Old Flashlight</a>“ von <a href="https://sketchfab.com/Blender3D">Blender3D</a>, <a href="http://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a></div>
 <div id="jump">Springen</div>
 <div id="duck">Ducken</div>
 <div id="sprint">Rennen</div>
@@ -124,6 +124,21 @@ waterTex.repeat.set(300,300);
 const sea=new THREE.Mesh(new THREE.PlaneGeometry(2000,2000),new THREE.MeshBasicMaterial({map:waterTex}));
 sea.rotation.x=-Math.PI/2;sea.position.y=SEA;
 scene.add(sea);
+let oceanMix=null;
+new THREE.GLTFLoader().load('model/ocean/scene.gltf',gl=>{
+  const m=gl.scene;
+  m.traverse(o=>{
+    if(!o.isMesh)return;
+    const t=o.material.map;
+    if(t){t.magFilter=t.minFilter=THREE.NearestFilter;t.generateMipmaps=false;t.needsUpdate=true}
+    o.frustumCulled=false;
+    o.material=psxify(new THREE.MeshBasicMaterial({map:t,color:0x6f90b0,morphTargets:true,side:THREE.DoubleSide}),false);
+  });
+  const w=new THREE.Group();w.add(m);
+  w.scale.set(1.3,.07,1.3);w.position.y=SEA+5.5*.07;
+  scene.add(w);sea.position.y=SEA-1.5;
+  if(gl.animations&&gl.animations.length){oceanMix=new THREE.AnimationMixer(m);gl.animations.forEach(a=>oceanMix.clipAction(a).play())}
+});
 
 // Nachthimmel (prozedural): Verlauf, weiche Wolkenschleier, Sterne
 const SW=1024,SH=512,sc=document.createElement('canvas');sc.width=SW;sc.height=SH;
@@ -466,7 +481,7 @@ function gameTick(dt,now){
       if(p.taken)return;
       p.mesh.rotation.y+=dt*2;p.mesh.position.y=ground(p.x,p.z)+1+Math.sin(now*.004+i)*.12;
       if(Math.hypot(px-p.x,pz-p.z)<1.7){
-        p.taken=true;p.mesh.visible=false;p.pil.visible=false;G.parts++;
+        p.taken=true;p.mesh.visible=false;p.pil.visible=false;G.parts++;playOnce('collect',null,1);
         say(PART_NAME[i]+' gefunden! ('+G.parts+'/4)',3500);
         if(G.parts===4)setStage(2);
       }
@@ -539,7 +554,7 @@ function audioInit(){
   if(!AC||A.ctx)return;
   try{A.ctx=new AC()}catch(_){return}
   A.master=A.ctx.createGain();A.master.gain.value=.9;A.master.connect(A.ctx.destination);
-  const names=['night_ambience','ocean_waves','creepy_ambience','whisper','fire','click','walk','funk','jumpscare'];
+  const names=['night_ambience','ocean_waves','creepy_ambience','whisper','fire','click','walk','funk','jumpscare','collect'];
   Promise.all(names.map(n=>fetch('sounds/'+n+'.mp3').then(r=>r.arrayBuffer()).then(b=>new Promise((ok,no)=>A.ctx.decodeAudioData(b,ok,no))).then(d=>{A.buf[n]=d}).catch(err=>console.warn('Sound konnte nicht geladen werden: sounds/'+n+'.mp3',err))))
     .then(()=>{if(!A.ctx)return;A.ready=true;
       if(A.buf.night_ambience)mkLoop('night_ambience',.4,null,Math.random()*60);
@@ -655,6 +670,7 @@ function loop(now){
   if(kbd||pad){const P=pad&&lastIn==='pad';kprompt.style.display='block';kprompt.textContent=held?(lightOn?(P?'X: Licht aus':'E / F: Licht aus'):(P?'X: Licht an':'E / F: Licht an')):(near?(P?'X: Taschenlampe aufheben':'E: Taschenlampe aufheben'):'')}
   else kprompt.style.display='none';
   if(held)fl.position.y=-0.17+(moving&&h===0?Math.sin(t)*.006:0);
+  if(oceanMix)oceanMix.update(dt);
   gameTick(dt,now);audioTick(dt,now);
   renderer.setRenderTarget(rt);renderer.render(scene,cam);
   renderer.setRenderTarget(null);renderer.render(postScene,postCam);
